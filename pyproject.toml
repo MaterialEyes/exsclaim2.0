@@ -94,7 +94,7 @@ dependencies = [
 [project.optional-dependencies]
 llm = [
     "ollama>=0.6.0,<0.7.0",
-    "anthropic>=2.0.0,<2.19.0",
+    "anthropic>=2.0.0,<2.21.0",
     "google-genai>=3.4.0,<3.7"
 ]
 
