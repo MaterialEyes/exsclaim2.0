@@ -44,7 +44,7 @@ dependencies = [
     # HTTP requests
     "httpx2==2.18.1",
     "brotli==1.2.1",
-    "playwright==1.65.3",
+    "playwright==1.66.0",
     "playwright-stealth==2.0.3",
     "urllib3==2.8.0",
     "beautifulsoup4==4.15.0",
