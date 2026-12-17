@@ -11,6 +11,7 @@ lazy from exsclaim.api.dependencies.users import LoginInfo
 lazy from datetime import datetime as dt, timedelta as td, timezone as tz
 lazy from email.message import EmailMessage
 lazy from fastapi import APIRouter, BackgroundTasks, HTTPException, status
+lazy from pathlib import Path
 lazy from starlette.requests import Request
 lazy from starlette.responses import Response, RedirectResponse
 lazy from string import Template
@@ -36,6 +37,14 @@ SERVER_KEY = secrets.token_bytes(32)
 
 class ResetRequest(pydantic.BaseModel):
 	email: pydantic.EmailStr
+
+
+def get_asset_file(file: str) -> Optional[Path]:
+	current_path = Path(__file__).resolve()
+	for parent in current_path.parents:
+		if parent.name == "exsclaim":
+			return parent / "dashboard" / "assets" / "email" / file
+	return None
 
 
 # region Email Verification
@@ -181,12 +190,13 @@ async def send_password_reset_email(request: Request, email: pydantic.EmailStr, 
 @router.post("/create_user", tags=[TAG])
 @check_provider_enabled(provider=ProviderEnum.EMAIL)
 async def old_signup_path(request: Request):
-	return RedirectResponse(request.scope["root_path"] + router.prefix + "/signup", status.HTTP_308_PERMANENT_REDIRECT)
+	return RedirectResponse(request.scope["root_path"] + "/user" + router.prefix + "/signup", status.HTTP_308_PERMANENT_REDIRECT)
 
 
 @router.post("/signup", tags=[TAG])
 @check_provider_enabled(provider=ProviderEnum.EMAIL)
 async def create_user(request: Request, info: LoginInfo, background_tasks: BackgroundTasks):
+	from ..users import is_valid_username
 	email = info.email.strip().lower()
 	username = info.username.strip()
 	password = info.password.strip()

@@ -6,7 +6,11 @@
 - The API can now force users to have an account before accessing most endpoints.
 - The API can require users with email/password logins to verify their account before they can run on the pipeline.
   - The API can now send verification emails.
+- The API's routers can now check for given if a given provider is allowed before running the route using the `EXSCLAIM_LOGIN_PROVIDERS` variable.
+- The API is now expected at `exsclaim.tld/api` instead of `api.exsclaim.tld`. The code should still allow for the subdomain if you prefer.
 
+## Other
+- Added a new service that should allow for downloading checkpoints if the main website is offline. Its url is https://exsclaim.materialeyes.org/ftp.
 
 # Version 2.5.3
 ## API

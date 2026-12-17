@@ -4,7 +4,7 @@ from pathlib import Path
 
 lazy from pydantic_settings import BaseSettings, SettingsConfigDict, NoDecode
 from starlette.datastructures import URL as StarletteURL
-lazy from typing import Optional, Self
+from typing import Annotated, Literal, Optional, Self
 
 lazy import ipaddress
 lazy import pydantic

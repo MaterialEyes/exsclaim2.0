@@ -180,6 +180,20 @@ services:
             retries: 6
         secrets:
             - db_password
+    ftp:
+        image: exsclaim/ftp
+        build: exsclaim_ftp
+        container_name: exsclaim-ftp
+        volumes:
+            - ./exsclaim_ftp:/usr/local/lib/python3.15/site-packages/exsclaim_ftp:ro
+            - ./exsclaim/figures/checkpoints:/checkpoints:ro
+            - ./settrace.py:/usr/local/lib/python3.15/site-packages/settrace.py:ro
+        environment:
+            EXSCLAIM_FILE_PATH: /checkpoints
+            GRANIAN_TRUSTED_HOSTS: 172.19.0.0/16,172.22.0.0/16
+        ports:
+            - "8000:80"
+
 
 secrets:
     db_password:
