@@ -15,10 +15,7 @@ def layout() -> html.Div:
 	Returns:
 		html.Div: Complete HomePage layout
 	"""
-	try:
-		from ..components import common, query
-	except ImportError:
-		from exsclaim.dashboard.components import common, query
+	from exsclaim.dashboard.components import common, query
 
 	available_llms, *_ = query.get_llms()
 	return html.Div([

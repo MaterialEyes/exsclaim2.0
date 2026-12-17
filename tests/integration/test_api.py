@@ -100,7 +100,7 @@ def test_user_methods(client: TestClient, name: Optional[str] = None, email: Opt
 
 	# Create account
 	create_user_info = dict(username=name, email=email, password=password)
-	response = client.post("/user/create_user", json=create_user_info)
+	response = client.post("/user/email/create_user", json=create_user_info)
 	assert response.status_code == 201, f"Account not properly created: {response.text}"
 
 	# The client has reported issues with setting the cookies, so it needs to be done manually
@@ -130,7 +130,7 @@ def test_user_methods(client: TestClient, name: Optional[str] = None, email: Opt
 	assert check_username(response, "Not Logged In."), f"Username {name} is not correct."
 
 	# Login
-	response = client.post("/user/login", json=dict(email=email, password=password))
+	response = client.post("/user/email/login", json=dict(email=email, password=password))
 	assert response.status_code == 200, "Login was not successful."
 	set_cookies(client, response)
 	assert has_cookie(client, response, "access_token"), f"Logging in did not provide the access token: {response.text}"
@@ -150,7 +150,7 @@ def test_user_methods(client: TestClient, name: Optional[str] = None, email: Opt
 	assert check_username(response, new_username), "Updating the username didn't work."
 
 	# Create account with previously used email
-	response = client.post("/user/create_user", json=create_user_info)
+	response = client.post("/user/email/create_user", json=create_user_info)
 	assert response.status_code == 409, f"Creating an account that already exists did not respond as expected: {response.text}"
 
 	# Delete the account

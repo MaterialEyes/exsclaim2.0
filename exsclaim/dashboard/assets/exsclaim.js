@@ -1,6 +1,6 @@
 // some functions to get data from the API
 
-async function api_fetch(api_url, endpoint, options = {}){
+async function api_fetch(api_url, endpoint, options = {}, refresh_automatically = true){
 	if(api_url === undefined){
 		throw new Error('api_url is undefined.');
 	}
@@ -11,7 +11,7 @@ async function api_fetch(api_url, endpoint, options = {}){
 	let original_url = `${api_url}/${endpoint}`;
 	let response = await fetch(original_url, options);
 
-	if(response.status !== 401){
+	if(response.status !== 401 || !refresh_automatically){
 		return response;
 	}
 
@@ -626,12 +626,12 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
 
 		send_login_data: async function(n_clicks, email, password, data){
 			if(n_clicks === undefined) { throw window.dash_clientside.PreventUpdate; }
-			return await this.send_form_data(data, "/user/login", {email: email, password: password})
+			return await this.send_form_data(data, "/user/email/login", {email: email, password: password})
 		},
 
 		send_signup_data: async function(n_clicks, username, email, password, data){
 			if(n_clicks === undefined) { throw window.dash_clientside.PreventUpdate; }
-			return await this.send_form_data(data, "/user/create_user", {email: email, password: password, username: username})
+			return await this.send_form_data(data, "/user/email/signup", {email: email, password: password, username: username})
 		},
 
 		send_form_data: async function(data, target_link, login_info) {
@@ -671,7 +671,7 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
 			if(!n_clicks || n_clicks === 0){
 				const response = await api_fetch(data.public_fastapi_url, "/user/name", {
 					credentials: "include"
-				});
+				}, false);
 
 				if(response.status === 200){
 					user_name = (await response.json()).username;
@@ -703,7 +703,7 @@ window.dash_clientside = Object.assign({}, window.dash_clientside, {
 				let response = await api_fetch(data.public_fastapi_url, "/user/protected/refresh", {
 					method: "POST",
 					credentials: "include"
-				});
+				}, false);
 
 				if(!response.ok){
 					console.error(`Could not automatically refresh cookies. Please log out and then log back in. ${await response.text()}`);

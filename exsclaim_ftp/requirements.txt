@@ -1,0 +1,2 @@
+granian==2.8.10
+watchdog==7.1.1

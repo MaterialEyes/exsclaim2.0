@@ -70,7 +70,7 @@ async def dark_theme(request: Request):
 	color_scheme: str = request.headers.get("Sec-Ch-Prefers-Color-Scheme", "").replace("'\"", "")
 
 	light_css = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"
-	dark_css = "/swagger-dark-ui.css"
+	dark_css = request.scope["root_path"] + "/swagger-dark-ui.css"
 
 	match color_scheme:
 		case "light":
@@ -82,7 +82,7 @@ async def dark_theme(request: Request):
 			css = light_css
 
 	response = get_swagger_ui_html(
-		openapi_url=request.app.openapi_url,
+		openapi_url=request.scope["root_path"] + request.app.openapi_url,
 		title=schema["info"]["title"],
 		swagger_css_url=css,
 		swagger_favicon_url="/favicon.ico"
@@ -94,8 +94,8 @@ async def dark_theme(request: Request):
 
 
 @router.api_route("/docs", methods=["GET", "HEAD"], include_in_schema=False)
-async def docs_redirect() -> Response:
-	return Response(status_code=status.HTTP_301_MOVED_PERMANENTLY, headers={"Location": "/"})
+async def docs_redirect(request: Request) -> Response:
+	return Response(status_code=status.HTTP_301_MOVED_PERMANENTLY, headers={"Location": request.scope["root_path"] + "/"})
 
 
 @router.api_route("/redoc", methods=["GET", "HEAD"], include_in_schema=False)
@@ -121,22 +121,6 @@ async def openapi_yaml(request: Request) -> Response:
 
 	schema = request.app.openapi_yaml_schema
 	return Response(schema, status_code=200, media_type="application/yaml")
-
-
-@router.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
-async def favicon_ico() -> Response:
-	return Response(
-		status_code=status.HTTP_308_PERMANENT_REDIRECT,
-		headers={"Location": f"{ui_settings.DASHBOARD_URL}/favicon.ico"}
-	)
-
-
-@router.api_route("/favicon.png", methods=["GET", "HEAD"], include_in_schema=False)
-async def favicon_png() -> Response:
-	return Response(
-		status_code=status.HTTP_308_PERMANENT_REDIRECT,
-		headers={"Location": f"{ui_settings.DASHBOARD_URL}/favicon.png"}
-	)
 
 
 @router.api_route("/swagger-dark-ui.css", methods=["GET", "HEAD"], include_in_schema=False)

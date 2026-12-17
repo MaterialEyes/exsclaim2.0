@@ -1,26 +1,19 @@
 from exsclaim.config import ui_settings
-lazy from exsclaim.config import orcid_settings
-lazy from exsclaim.db import get_db_session, cryptographic_hash
-lazy from exsclaim.utilities.email import _EMAIL_AVAILABLE
+lazy from exsclaim.db import get_db_session
 
-lazy from ..models import User, PasswordReset, get_guest_uuid, ExsclaimJSONResponse as JSONResponse
+lazy from ..models import User, get_guest_uuid, ExsclaimJSONResponse as JSONResponse
 lazy from ..dependencies.users import LoginInfo, ACCESS_TOKEN_EXPIRE_MINUTES, REFRESH_TOKEN_EXPIRE_DAYS, ActiveUser, \
 	CurrentUser, CurrentUserId, ActiveUserId, create_access_token, create_refresh_token, extract_refresh_token, \
 	RefreshTokenCookie
-lazy from ..dependencies.email_verification import send_verification_email, verify_email, send_password_reset_email
 
-lazy from datetime import datetime as dt, timezone as tz, timedelta as td
-lazy from fastapi import APIRouter, BackgroundTasks, Body, Cookie, HTTPException, status
+lazy from fastapi import APIRouter, Body, Cookie, HTTPException, status
 lazy from starlette.requests import Request
-lazy from starlette.responses import Response, HTMLResponse, RedirectResponse
+lazy from starlette.responses import Response, RedirectResponse
 lazy from sqlmodel import select
-lazy from typing import Optional
 lazy from uuid import uuid4, UUID
 
 lazy import asyncpg
 lazy import html
-lazy import httpx2
-import pydantic
 lazy import sqlalchemy as sa
 lazy import sqlalchemy.exc as sql_exc
 
@@ -86,7 +79,7 @@ async def create_access_token_for_cookie(user: User, response: Response) -> Resp
 		httponly=False,
 		secure=True,
 		domain=get_cookie_domain(),
-		samesite="lax",
+		samesite="strict",
 		max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
 		path="/"
 	)
@@ -95,7 +88,7 @@ async def create_access_token_for_cookie(user: User, response: Response) -> Resp
 	return response
 
 
-async def create_refresh_token_for_cookie(user: User, response: Response) -> Response:
+async def create_refresh_token_for_cookie(user: User, response: Response, root_path: str = "") -> Response:
 	new_jti = uuid4()
 	await add_user_jti(user, new_jti)
 	refresh_token = create_refresh_token(user, new_jti)
@@ -108,7 +101,7 @@ async def create_refresh_token_for_cookie(user: User, response: Response) -> Res
 		domain=get_api_cookie_domain(),
 		samesite="strict",
 		max_age=REFRESH_TOKEN_EXPIRE_DAYS * 86_400, # 86,400 seconds in a day
-		path=f"{router.prefix}/protected"
+		path=f"{root_path}{router.prefix}/protected"
 	)
 
 	response.headers["X-EXSCLAIM-Refresh-Days"] = str(REFRESH_TOKEN_EXPIRE_DAYS)
@@ -121,140 +114,8 @@ def is_valid_username(username: str) -> bool:
 
 
 @router.api_route("/cookie/{path}", methods=["GET", "POST"])
-async def redirect_old_path_get(path: str) -> Response:
-	return RedirectResponse(f"/protected/{path}", status_code=301)
-
-
-@router.post("/create_user", tags=[TAG])
-async def old_signup_path():
-	return RedirectResponse(router.prefix + "/signup", status.HTTP_308_PERMANENT_REDIRECT)
-
-
-@router.post("/signup", tags=[TAG])
-async def create_user(info: LoginInfo, background_tasks: BackgroundTasks):
-	if not ui_settings.ALLOW_LOGIN_WITH_EMAIL:
-		raise HTTPException(
-			status.HTTP_403_FORBIDDEN,
-			detail="EXSCLAIM currently does not allow users to create accounts using email/password. Please use a different method."
-		)
-
-	email = info.email.strip().lower()
-	username = info.username.strip()
-	password = info.password.strip()
-
-	async with get_db_session() as session:
-		results = await session.execute(select(User).where(User.email == email))
-		existing_user: Optional[User] = results.scalar_one_or_none()
-
-	if existing_user:
-		raise HTTPException(status.HTTP_409_CONFLICT, "Account with email already exists.")
-
-	if not is_valid_username(username):
-		return JSONResponse(
-			{"detail": "Username not valid.", "requested_username": username},
-			status_code=status.HTTP_400_BAD_REQUEST
-		)
-
-	salt = User.generate_salt()
-	password_hash = cryptographic_hash(password, salt=salt)
-
-	username = html.escape(username)
-	user = User(name=username, email=email, salt=salt, password_hash=password_hash, email_verified=False)
-
-	async with get_db_session(expire_on_commit=False) as session:
-		session.add(user)
-		await session.commit()
-
-	if _EMAIL_AVAILABLE:
-		background_tasks.add_task(send_verification_email, email, user.id)
-
-	response = JSONResponse({"detail": f"Account created for {email}."}, status_code=status.HTTP_201_CREATED)
-	response = await create_access_token_for_cookie(user, response)
-	response = await create_refresh_token_for_cookie(user, response)
-	return response
-
-
-@router.get("/validate")
-async def validate_email(code: str):
-	await verify_email(code)
-	return JSONResponse({"detail": "Email verified."}, status_code=status.HTTP_200_OK)
-
-
-async def get_user_from_login(info: LoginInfo) -> User:
-	email = info.email.strip().lower()
-	password = info.password.strip()
-
-	async with get_db_session() as session:
-		results = await session.execute(select(User).where(User.email == email))
-		user: Optional[User] = results.scalar_one_or_none()
-
-	if user is None or not user.verify_password(password):
-		raise HTTPException(
-			status_code=status.HTTP_401_UNAUTHORIZED,
-			detail="Invalid email/password.",
-			headers={"WWW-Authenticate": "Bearer"},
-		)
-
-	return user
-
-
-@router.post("/login", tags=[TAG])
-async def login_user(request: Request, info: LoginInfo) -> Response:
-	if not ui_settings.ALLOW_LOGIN_WITH_EMAIL:
-		raise HTTPException(
-			status.HTTP_403_FORBIDDEN,
-			detail="EXSCLAIM currently does not allow users to login to accounts using email/password. Please use a different method."
-		)
-
-	actual_user = await get_user_from_login(info)
-	response = JSONResponse(
-		{"status": "Logged in successfully!", "user": actual_user.name},
-		status_code=status.HTTP_200_OK
-	)
-
-	referer = request.headers.get("Referer")
-	if referer is not None:
-		response.headers["Location"] = referer
-
-	response = await create_access_token_for_cookie(actual_user, response)
-	response = await create_refresh_token_for_cookie(actual_user, response)
-	return response
-
-
-@router.api_route("/login-orcid", methods=["GET", "HEAD"], tags=[TAG], include_in_schema=False)
-async def login_with_orcid(request: Request, code: str):
-	async with httpx2.AsyncClient() as client:
-		headers = {"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"}
-		data = {
-			"client_id": orcid_settings.CLIENT_ID,
-			"client_secret": orcid_settings.CLIENT_SECRET,
-			"grant_type": "authorization_code",
-			"code": code,
-			"redirect_uri": f"{ui_settings.PUBLIC_API_URL}/user/login-orcid"
-		}
-
-		response = await client.post(f"{orcid_settings.URL}/oauth/token", headers=headers, data=data)
-
-		if response.status_code != 200:
-			logger = request.state.logger
-			logger.error(f"Login failed with status code {response.status_code}: {response.text}")
-			return JSONResponse({**response.json(), "status_code": response.status_code}, status_code=500)
-
-		json = response.json()
-
-	async with get_db_session() as session:
-		results = await session.execute(select(User).where(User.orcid == json["orcid"]))
-		actual_user: Optional[User] = results.scalar_one_or_none()
-		if actual_user is None:
-			# Create user
-			actual_user = User(name=json["name"], orcid=json["orcid"], email_verified=None)
-			session.add(actual_user)
-			await session.commit()
-
-		response = RedirectResponse(ui_settings.DASHBOARD_URL)
-		response = await create_access_token_for_cookie(actual_user, response)
-		response = await create_refresh_token_for_cookie(actual_user, response)
-		return response
+async def redirect_old_path_get(request: Request, path: str) -> Response:
+	return RedirectResponse(request.scope["root_path"] + f"/protected/{path}", status_code=301)
 
 
 @router.post("/protected/refresh", tags=[TAG])
@@ -309,57 +170,6 @@ async def logout_all_instances(user_id: ActiveUserId) -> Response:
 						status_code=status.HTTP_200_OK)
 	response.delete_cookie(key="refresh_token", domain=get_api_cookie_domain())
 	return response
-
-
-class ResetRequest(pydantic.BaseModel):
-	email: pydantic.EmailStr
-
-
-@router.post("/send_reset", tags=[TAG])
-async def send_reset_request_email(request: Request, body: ResetRequest, background_tasks: BackgroundTasks) -> Response:
-	now = dt.now(tz.utc)
-	email = body.email
-	async with get_db_session() as session:
-		results = await session.execute(
-			sa.text("SELECT id FROM users.users WHERE email = :email"),
-			dict(email=email)
-		)
-		user_id = results.scalar_one_or_none()
-		if user_id is not None:
-			background_tasks.add_task(send_password_reset_email, request, email, user_id, now)
-
-	return JSONResponse(
-		{"detail": "If an account with this email exists, it will receive the password reset email."},
-		status_code=status.HTTP_200_OK
-	)
-
-
-@router.get("/reset_password", tags=[TAG], include_in_schema=False)
-async def reset_password(request: Request, code: str) -> Response:
-	# async with get_db_session() as db:
-	# 	if token is None:
-	# 		# Email the user a URL to get to the reset page.
-	# 		return await send_reset_request_email(request, db, email)
-	#
-	# 	results = await db.execute(select(PasswordReset).where(PasswordReset.token == token))
-	# 	reset_obj: PasswordReset = results.scalar_one_or_none()
-	#
-	# if (reset_obj is None) or (reset_obj.email != email) or (dt.now(tz.utc) - reset_obj.created > td(hours=1)):
-	# 	return Response("The email/token pair was invalid.", status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, media_type="text/plain")
-	#
-	# response = HTMLResponse(
-	# 	"",
-	# 	status_code=status.HTTP_202_ACCEPTED,
-	# 	headers={"Referrer-Policy": "no-referrer"},
-	# )
-	#
-	# # other_response = await logout_all_instances(...)
-	# # other_response
-	#
-	# # await send_email() # TODO: Send an email to the email on file that the password was reset
-	#
-	# return response
-	raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, detail="The password reset logic is not fully set up.")
 
 
 @router.get("/id", tags=[TAG])

@@ -4,6 +4,7 @@ FROM python:3.15.2-slim AS deps
 # This was added as a local PYPI server with all of the necessary packages installed on it to reduce the build time
 ARG UV_DEFAULT_INDEX="https://pypi.org/simple"
 ARG DEBIAN_FRONTEND=noninteractive
+ARG UV_TORCH_BACKEND=auto
 
 ENV CUDA_LAUNCH_BLOCKING=1
 
@@ -12,6 +13,7 @@ SHELL ["/bin/bash", "-c"]
 WORKDIR /opt/install
 
 COPY ./pyproject.toml ./
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 RUN --mount=type=cache,target=/tmp/pip \
     --mount=type=cache,sharing=locked,target=/var/lib/apt \
@@ -27,9 +29,7 @@ RUN --mount=type=cache,target=/tmp/pip \
         libfreetype6 xfonts-scalable fonts-liberation fonts-ipafont-gothic \
         fonts-wqy-zenhei fonts-tlwg-loma-otf fonts-freefont-ttf zstd build-essential \
         make git cmake libfreetype6-dev libharfbuzz-dev libssl-dev libopenblas-dev && \
-    curl -LsSf https://astral.sh/uv/install.sh | sh && \
     pip install --upgrade pip --cache-dir=/tmp/pip --root-user-action ignore && \
-    . ~/.bashrc && \
     uv pip install --system --system-certs -r pyproject.toml --extra llm --extra telemetry --cache-dir=/tmp/pip || exit 1; \
     apt clean && \
     rm -rf /var/lib/apt/lists/*
@@ -41,9 +41,7 @@ COPY --parents ./exsclaim ./LICENSE ./Makefile ./MANIFEST.in ./README.md ./setup
 RUN --mount=type=cache,target=/tmp/pip \
     . ~/.bashrc && \
     make build && \
-    WHEEL_FILE=$(find ./dist -name "exsclaim*-py3-none-any.whl" -print -quit) && \
-    echo "Wheel file: $WHEEL_FILE" && \
-    uv pip install --system --system-certs "$WHEEL_FILE[llm]" && \
+    uv pip install --system --system-certs ./build/dist/exsclaim*-py3-none-any.whl && \
     make clean && \
     rm -rf /opt/install/exsclaim
 

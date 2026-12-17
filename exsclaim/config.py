@@ -1,7 +1,8 @@
 lazy from datetime import datetime as dt
 lazy from os import getenv
 from pathlib import Path
-lazy from pydantic_settings import BaseSettings, SettingsConfigDict
+
+lazy from pydantic_settings import BaseSettings, SettingsConfigDict, NoDecode
 from starlette.datastructures import URL as StarletteURL
 lazy from typing import Optional, Self
 
@@ -172,7 +173,7 @@ class ExsclaimSettings(BaseSettings):
 		return path
 
 	@pydantic.model_validator(mode="after")
-	def set_derived_paths(self):
+	def set_derived_paths(self) -> Self:
 		self.PATH.mkdir(parents=True, exist_ok=True)
 
 		if self.LOGS_PATH is None or self.LOGS_PATH == TMP_PATH:
@@ -230,11 +231,6 @@ class UISettings(ExsclaimSettings):
 		description="If users are allowed to access EXSCLAIM without an account or not."
 	)
 
-	ALLOW_LOGIN_WITH_EMAIL: bool = pydantic.Field(
-		default=True,
-		description="If the endpoints for creating and logining into accounts with email/password is acceptable."
-	)
-
 	DASHBOARD_URL: URL = pydantic.Field(
 		default=URL("http://localhost:3000"),
 		description="The full URL that a user would use to access the UI.",
@@ -262,10 +258,15 @@ class UISettings(ExsclaimSettings):
 	PUBLIC_API_URL: URL = pydantic.Field(
 		default=URL("http://localhost:8000"),
 		description="The URL that any user outside of the Docker network would use to access the API, i.e. from the computer hosting the Docker Compose services or an external computer.",
-		examples=["https://api.exsclaim.lan", "https://api.exsclaim-dev.materialeyes.org"],
+		examples=["https://exsclaim.lan/api", "https://exsclaim-dev.materialeyes.org/api"],
 	)
 
 	PROJECT_NAME: str = "EXSCLAIM API"
+
+	LOGIN_PROVIDERS: Annotated[set[Literal["email", "orcid"]], NoDecode] = pydantic.Field(
+		default={"email", "orcid"},
+		description="The list of login providers that can be used to log in to the API.",
+	)
 
 	JWT_PUBLIC_KEY_FILE: Optional[Path] = pydantic.Field(
 		default=None,
@@ -307,10 +308,16 @@ class UISettings(ExsclaimSettings):
 
 		return file
 
-	@pydantic.field_validator("ALLOW_RELOAD", "ALLOW_GUEST_USERS", "ALLOW_LOGIN_WITH_EMAIL", mode="before")
+	@pydantic.field_validator("ALLOW_RELOAD", "ALLOW_GUEST_USERS", mode="before")
 	@classmethod
 	def validate_boolean(cls, value) -> bool:
 		return super().validate_boolean(value)
+
+	@pydantic.field_validator("LOGIN_PROVIDERS", mode="before")
+	@classmethod
+	def get_login_providers(cls, value) -> set[str]:
+		providers = value.split(",")
+		return set(providers)
 
 	@pydantic.field_validator("METRICS_IP", mode="before")
 	@classmethod

@@ -116,7 +116,7 @@ def create_orcid_button_component(mode: FormMode = FormMode.LOGIN):
 				f"  {mode} With ORCID iD"
 			],
 			id="orcid",
-			href=f"{orcid_settings.URL}/oauth/authorize?client_id={orcid_settings.CLIENT_ID}&response_type=code&scope=/authenticate&redirect_uri={ui_settings.PUBLIC_API_URL}/user/login-orcid",
+			href=f"{orcid_settings.URL}/oauth/authorize?client_id={orcid_settings.CLIENT_ID}&response_type=code&scope=/authenticate&redirect_uri={ui_settings.PUBLIC_API_URL}/user/orcid/login",
 			className="button-link",
 			size="lg",
 			style={

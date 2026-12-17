@@ -457,7 +457,7 @@ async def status_def(request: Request, run_id: UUID, user_id: CurrentUserId):
 
 	headers = dict()
 	if results_status == Status.FINISHED:
-		headers = {"Location": f"/results/{run_id}"}
+		headers = {"Location": f"{request.scope["root_path"]}/results/{run_id}"}
 
 	return ExsclaimJSONResponse(info, status_code=status_code, media_type="application/json", headers=headers)
 

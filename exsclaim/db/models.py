@@ -279,6 +279,9 @@ class User(AsyncAttrs, sqlmodel.SQLModel, table=True):
 	def ensure_verified(self):
 		"""Ensures that this user account is valid, or throws an HTTPException detailing why it's not.
 		:raises fastapi.exceptions.HTTPException: If the user account is verified."""
+		if self.orcid is not None:
+			return # It doesn't matter if the email is verified if they already have an ORCID account attached
+
 		if self.email is not None and not self.email_verified:
 			raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Email has not been verified.")
 
