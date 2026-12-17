@@ -316,6 +316,12 @@ class UISettings(ExsclaimSettings):
 	@pydantic.field_validator("LOGIN_PROVIDERS", mode="before")
 	@classmethod
 	def get_login_providers(cls, value) -> set[str]:
+		if value is None or len(value) == 0:
+			return set()
+
+		if isinstance(value, set) and all((isinstance(v, str) for v in value)):
+			return value
+
 		providers = value.split(",")
 		return set(providers)
 

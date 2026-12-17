@@ -179,7 +179,9 @@ services:
             start_period: 6s
             retries: 6
         secrets:
-            - db_password
+            - mlflow_cert
+            - mlflow_key
+
     ftp:
         image: exsclaim/ftp
         build: exsclaim_ftp
